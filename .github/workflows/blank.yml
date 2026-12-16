@@ -1,36 +1,558 @@
-# This is a basic workflow to help you get started with Actions
+from pathlib import Path
+import zipfile, textwrap
 
-name: CI
+root = Path("/mnt/data/gali_mart_flutter_starter")
+(root / "lib").mkdir(parents=True, exist_ok=True)
 
-# Controls when the workflow will run
-on:
-  # Triggers the workflow on push or pull request events but only for the "main" branch
-  push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+pubspec = """name: gali_mart
+description: Gali Mart grocery shopping app starter for Obra, Aurangabad, Bihar.
+publish_to: 'none'
+version: 1.0.0+1
 
-  # Allows you to run this workflow manually from the Actions tab
-  workflow_dispatch:
+environment:
+  sdk: '>=3.3.0 <4.0.0'
 
-# A workflow run is made up of one or more jobs that can run sequentially or in parallel
-jobs:
-  # This workflow contains a single job called "build"
-  build:
-    # The type of runner that the job will run on
-    runs-on: ubuntu-latest
+dependencies:
+  flutter:
+    sdk: flutter
 
-    # Steps represent a sequence of tasks that will be executed as part of the job
-    steps:
-      # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
-      - uses: actions/checkout@v4
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
 
-      # Runs a single command using the runners shell
-      - name: Run a one-line script
-        run: echo Hello, world!
+flutter:
+  uses-material-design: true
+"""
 
-      # Runs a set of commands using the runners shell
-      - name: Run a multi-line script
-        run: |
-          echo Add other actions to build,
-          echo test, and deploy your project.
+main_dart = r"""import 'package:flutter/material.dart';
+
+void main() => runApp(const GaliMartApp());
+
+const brandGreen = Color(0xFF168348);
+const paleGreen = Color(0xFFEAF6EE);
+
+class GaliMartApp extends StatelessWidget {
+  const GaliMartApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Gali Mart',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: brandGreen,
+          primary: brandGreen,
+          surface: Colors.white,
+        ),
+        scaffoldBackgroundColor: const Color(0xFFF8FAF8),
+        useMaterial3: true,
+        fontFamily: 'Roboto',
+      ),
+      home: const CustomerHomePage(),
+    );
+  }
+}
+
+class GroceryProduct {
+  final String name;
+  final String unit;
+  final int price;
+  final IconData icon;
+  final Color color;
+
+  const GroceryProduct({
+    required this.name,
+    required this.unit,
+    required this.price,
+    required this.icon,
+    required this.color,
+  });
+}
+
+const products = <GroceryProduct>[
+  GroceryProduct(name: 'Tomatoes', unit: '1 kg', price: 40,
+      icon: Icons.eco_outlined, color: Color(0xFFFFE7E2)),
+  GroceryProduct(name: 'Potatoes', unit: '1 kg', price: 30,
+      icon: Icons.grass_outlined, color: Color(0xFFF2EBDD)),
+  GroceryProduct(name: 'Apples', unit: '1 kg', price: 120,
+      icon: Icons.apple, color: Color(0xFFFFE7EA)),
+  GroceryProduct(name: 'Milk', unit: '1 litre', price: 58,
+      icon: Icons.local_drink_outlined, color: Color(0xFFE6F2FF)),
+];
+
+class CustomerHomePage extends StatefulWidget {
+  const CustomerHomePage({super.key});
+
+  @override
+  State<CustomerHomePage> createState() => _CustomerHomePageState();
+}
+
+class _CustomerHomePageState extends State<CustomerHomePage> {
+  final searchController = TextEditingController();
+  final Map<String, int> cart = {};
+  int selectedTab = 0;
+  String selectedCategory = 'All';
+
+  int get cartCount => cart.values.fold(0, (sum, quantity) => sum + quantity);
+
+  @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
+  }
+
+  void addToCart(GroceryProduct product) {
+    setState(() {
+      cart[product.name] = (cart[product.name] ?? 0) + 1;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${product.name} added to cart'),
+        duration: const Duration(milliseconds: 900),
+        backgroundColor: brandGreen,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = searchController.text.trim().toLowerCase();
+    final visibleProducts = products.where((p) =>
+      p.name.toLowerCase().contains(query)).toList();
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: brandGreen,
+        foregroundColor: Colors.white,
+        titleSpacing: 16,
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('GALI MART', style: TextStyle(
+              fontWeight: FontWeight.w900, letterSpacing: 1.1, fontSize: 20)),
+            Text('Aapki Gali, Aapka Bazaar!',
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w400)),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Cart',
+            onPressed: () => _showCart(),
+            icon: Badge(
+              isLabelVisible: cartCount > 0,
+              label: Text('$cartCount'),
+              child: const Icon(Icons.shopping_bag_outlined),
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+          children: [
+            _locationRow(),
+            const SizedBox(height: 14),
+            TextField(
+              controller: searchController,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Search vegetables, fruits, grocery...',
+                prefixIcon: const Icon(Icons.search),
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(vertical: 13),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: Colors.grey.shade200),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: Colors.grey.shade200),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            _promoBanner(),
+            const SizedBox(height: 22),
+            _sectionTitle('Shop by Category'),
+            const SizedBox(height: 12),
+            _categories(),
+            const SizedBox(height: 22),
+            _sectionTitle('Popular Products', action: 'See all'),
+            const SizedBox(height: 12),
+            if (visibleProducts.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: Text('No matching products found.')),
+              )
+            else
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: visibleProducts.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: .83,
+                ),
+                itemBuilder: (context, index) =>
+                    _productCard(visibleProducts[index]),
+              ),
+            const SizedBox(height: 20),
+            _localShopNote(),
+          ],
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selectedTab,
+        onDestinationSelected: (index) {
+          setState(() => selectedTab = index);
+          if (index == 2) _showCart();
+          if (index == 3) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Profile screen will be added next.')),
+            );
+          }
+        },
+        destinations: [
+          const NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.storefront_outlined),
+            selectedIcon: Icon(Icons.storefront),
+            label: 'Shops',
+          ),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: cartCount > 0,
+              label: Text('$cartCount'),
+              child: const Icon(Icons.shopping_cart_outlined),
+            ),
+            label: 'Cart',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Profile',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _locationRow() {
+    return Row(
+      children: [
+        const Icon(Icons.location_on, color: brandGreen),
+        const SizedBox(width: 7),
+        const Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Deliver to', style: TextStyle(
+                color: Colors.black54, fontSize: 11)),
+              Text('Obra, Aurangabad, Bihar',
+                style: TextStyle(fontWeight: FontWeight.w700)),
+            ],
+          ),
+        ),
+        TextButton(
+          onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Address selection will be added next.')),
+          ),
+          child: const Text('Change'),
+        ),
+      ],
+    );
+  }
+
+  Widget _promoBanner() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF168348), Color(0xFF0D6535)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Freshness at your doorstep!',
+                  style: TextStyle(color: Colors.white,
+                    fontWeight: FontWeight.w800, fontSize: 18)),
+                SizedBox(height: 6),
+                Text('Daily groceries from your local shops.',
+                  style: TextStyle(color: Colors.white70, fontSize: 12)),
+                SizedBox(height: 12),
+                Row(
+                  children: [
+                    Icon(Icons.delivery_dining, color: Colors.white, size: 18),
+                    SizedBox(width: 5),
+                    Text('30–60 min delivery target',
+                      style: TextStyle(color: Colors.white,
+                        fontWeight: FontWeight.w600, fontSize: 11)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          const Icon(Icons.shopping_basket_rounded,
+            color: Colors.white, size: 62),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title, {String? action}) {
+    return Row(
+      children: [
+        Expanded(child: Text(title, style: const TextStyle(
+          fontSize: 17, fontWeight: FontWeight.w800))),
+        if (action != null)
+          Text(action, style: const TextStyle(
+            color: brandGreen, fontWeight: FontWeight.w700, fontSize: 12)),
+      ],
+    );
+  }
+
+  Widget _categories() {
+    const categories = [
+      ('All', Icons.apps_rounded),
+      ('Vegetables', Icons.eco_outlined),
+      ('Fruits', Icons.apple),
+      ('Kirana', Icons.rice_bowl_outlined),
+      ('Dairy', Icons.local_drink_outlined),
+    ];
+    return SizedBox(
+      height: 88,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: categories.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (context, index) {
+          final item = categories[index];
+          final selected = selectedCategory == item.$1;
+          return InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => setState(() => selectedCategory = item.$1),
+            child: Container(
+              width: 76,
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 5),
+              decoration: BoxDecoration(
+                color: selected ? paleGreen : Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: selected ? brandGreen : Colors.grey.shade200),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(item.$2, color: brandGreen, size: 25),
+                  const SizedBox(height: 6),
+                  Text(item.$1, textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 10,
+                      fontWeight: FontWeight.w600)),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _productCard(GroceryProduct product) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      padding: const EdgeInsets.all(11),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: product.color,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(product.icon, size: 54, color: brandGreen),
+            ),
+          ),
+          const SizedBox(height: 9),
+          Text(product.name, style: const TextStyle(
+            fontWeight: FontWeight.w800, fontSize: 14)),
+          Text(product.unit, style: const TextStyle(
+            color: Colors.black54, fontSize: 11)),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Expanded(child: Text('₹${product.price}',
+                style: const TextStyle(fontWeight: FontWeight.w800))),
+              InkWell(
+                onTap: () => addToCart(product),
+                borderRadius: BorderRadius.circular(9),
+                child: Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: brandGreen,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: const Icon(Icons.add, color: Colors.white, size: 18),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _localShopNote() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: paleGreen,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.storefront, color: brandGreen, size: 27),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Shop from multiple local grocery stores in your area.',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showCart() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) {
+        final entries = cart.entries.toList();
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Your Cart', style: TextStyle(
+                  fontSize: 20, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 12),
+                if (entries.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(22),
+                    child: Center(child: Text('Your cart is empty.')),
+                  )
+                else ...[
+                  ...entries.map((entry) {
+                    final product = products.firstWhere(
+                      (p) => p.name == entry.key);
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(entry.key),
+                      subtitle: Text('${entry.value} × ₹${product.price}'),
+                      trailing: Text('₹${entry.value * product.price}',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    );
+                  }),
+                  const Divider(),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      'Subtotal: ₹${entries.fold<int>(0, (sum, e) {
+                        final p = products.firstWhere((p) => p.name == e.key);
+                        return sum + p.price * e.value;
+                      })}',
+                      style: const TextStyle(fontWeight: FontWeight.w800,
+                        fontSize: 17),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          const SnackBar(content: Text(
+                            'Checkout will be connected after backend setup.')),
+                        );
+                      },
+                      child: const Text('Continue to Checkout'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+"""
+
+readme = """# Gali Mart – Flutter starter
+
+Customer home-screen starter for the Gali Mart multi-vendor grocery marketplace.
+
+## Included
+- Green/white Gali Mart branding
+- Obra, Aurangabad, Bihar delivery location label
+- Search field
+- Category selector UI
+- Sample grocery product cards
+- Add-to-cart interaction and cart subtotal
+- Customer bottom navigation
+- Local-shop marketplace message
+
+## Run it
+1. Install Flutter SDK and Android Studio.
+2. In a terminal, run `flutter create gali_mart`.
+3. Replace the generated `pubspec.yaml` with this folder's `pubspec.yaml`.
+4. Copy this folder's `lib/main.dart` into the generated project's `lib/main.dart`.
+5. Run `flutter pub get`.
+6. Run `flutter run` for Android, or `flutter run -d chrome` for web.
+
+## Important
+This is a runnable front-end starter, not a live marketplace yet. Product prices are sample values. Login, real shop inventory, vendor/admin accounts, delivery assignment, order tracking, address validation, and payment gateway integration still need backend setup, testing, and secure configuration. The 30–60 minute delivery time is a target, not a guaranteed promise.
+"""
+
+(root / "pubspec.yaml").write_text(pubspec, encoding="utf-8")
+(root / "lib" / "main.dart").write_text(main_dart, encoding="utf-8")
+(root / "README.md").write_text(readme, encoding="utf-8")
+
+zip_path = Path("/mnt/data/gali_mart_flutter_starter.zip")
+with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+    for p in root.rglob("*"):
+        if p.is_file():
+            z.write(p, p.relative_to(root.parent))
+
+print(f"Created starter project: {zip_path}")
+print(f"Main Dart file: {root / 'lib' / 'main.dart'}")
